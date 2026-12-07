@@ -131,7 +131,10 @@ const STAGE_LABEL = {
 //
 // The board keeps a copy (LOCAL_ONLY_STAGES in board-logic.js), by hand, the
 // same way it keeps STAGE_LABELS.
-const LOCAL_ONLY_STAGES = [AUDIT_STAGE];
+// `research` joined it on 7 Dec 2026: research requires Mobbin, a browser
+// sign-in that exists only on Dave's Mac, so a cloud run could only ever post
+// "waits for the Mac" (design-ai runner.mjs, researchNeedsMobbin).
+const LOCAL_ONLY_STAGES = [AUDIT_STAGE, 'research'];
 const isLocalOnly = (stage) => LOCAL_ONLY_STAGES.includes(stage);
 
 // §12's other half. `AI-… done` is the record that a stage RAN; these are the
@@ -1504,12 +1507,13 @@ async function route(request, env) {
       //                names the runner declared, and knows what neither
       //                means. It is what keeps GitHub Actions — which declares
       //                research only — from being handed design work it cannot
-      //                do and would fail.
+      //                do and would fail. (Research itself is local-only now,
+      //                below, so Actions is not shown it either.)
       //
       //   selection    when you have said which machine you are at, the other
       //                machines you sit at get nothing. CI is never filtered
-      //                this way: starving Actions of research is not what
-      //                anybody means by "run this here".
+      //                this way: starving Actions of the stages it runs is not
+      //                what anybody means by "run this here".
       const asking = url.searchParams.get('machine');
       let me = null;
       if (asking) {

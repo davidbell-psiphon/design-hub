@@ -213,10 +213,12 @@ describe('an audit press never fires GitHub Actions', () => {
     assert.match(body.detail, /reserved for DaveBellJrII, which does not run it — choose dave-bell-jr/);
   });
 
-  test('research still dispatches, and the audit in the queue does not count toward it', async () => {
+  test('design still dispatches, and the audit in the queue does not count toward it', async () => {
+    // Design, not research: research is local-only too now (it needs Mobbin).
     const { e, dispatched } = await board();
+    await beat(e, 'github-actions', { kind: 'ci', capabilities: ['design'] });
     await press(e, 'RYV-300', 'audit');
-    const body = await (await press(e, 'RYV-84', 'research')).json();
+    const body = await (await press(e, 'RYV-84', 'design')).json();
     assert.equal(body.started, true);
     assert.equal(body.local, false);
     assert.equal(dispatched.length, 1);
@@ -229,7 +231,7 @@ describe('the queue hands an audit only to a local machine that declared it', ()
   async function both() {
     const b = await board();
     await press(b.e, 'RYV-300', 'audit');
-    await press(b.e, 'RYV-84', 'research');
+    await press(b.e, 'RYV-84', 'design');   // a stage that is not local-only
     return b;
   }
   const stages = (q) => q.map((r) => `${r.id}:${r.requested_stage}`).sort();
@@ -238,7 +240,7 @@ describe('the queue hands an audit only to a local machine that declared it', ()
     const { e } = await both();
     await beat(e, 'DaveBellJrII', { kind: 'local', capabilities: ['research', 'design', 'audit'] });
     const q = await queue(e, 'DaveBellJrII');
-    assert.deepEqual(stages(q), ['RYV-300:audit', 'RYV-84:research']);
+    assert.deepEqual(stages(q), ['RYV-300:audit', 'RYV-84:design']);
     const row = q.find((r) => r.id === 'RYV-300');
     assert.equal(row.linear_id, 'RYV-300');
     assert.equal(row.title, 'Design audit: Ryve');
@@ -247,25 +249,25 @@ describe('the queue hands an audit only to a local machine that declared it', ()
   test('a local machine that does not declare it is not', async () => {
     const { e } = await both();
     await beat(e, 'DaveBellJrII', { kind: 'local' });
-    assert.deepEqual(stages(await queue(e, 'DaveBellJrII')), ['RYV-84:research']);
+    assert.deepEqual(stages(await queue(e, 'DaveBellJrII')), ['RYV-84:design']);
   });
 
   test('a machine that declared nothing is not — stricter than every other stage', async () => {
     const { e } = await both();
     await beat(e, 'old-runner', { capabilities: [] });
-    assert.deepEqual(stages(await queue(e, 'old-runner')), ['RYV-84:research']);
+    assert.deepEqual(stages(await queue(e, 'old-runner')), ['RYV-84:design']);
   });
 
   test('CI is never shown it, even declaring it', async () => {
     const { e } = await both();
-    await beat(e, 'github-actions', { kind: 'ci', capabilities: ['research', 'audit'] });
-    assert.deepEqual(stages(await queue(e, 'github-actions')), ['RYV-84:research']);
+    await beat(e, 'github-actions', { kind: 'ci', capabilities: ['design', 'audit'] });
+    assert.deepEqual(stages(await queue(e, 'github-actions')), ['RYV-84:design']);
   });
 
   test('asking without naming a machine, or as one never heard from, does not get it', async () => {
     const { e } = await both();
-    assert.deepEqual(stages(await queue(e)), ['RYV-84:research']);
-    assert.deepEqual(stages(await queue(e, 'stranger')), ['RYV-84:research']);
+    assert.deepEqual(stages(await queue(e)), ['RYV-84:design']);
+    assert.deepEqual(stages(await queue(e, 'stranger')), ['RYV-84:design']);
   });
 
   test('the selection still applies: the machine you are not at gets nothing', async () => {

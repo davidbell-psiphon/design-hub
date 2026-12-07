@@ -267,8 +267,8 @@ describe('the agent still addresses its own session id', () => {
     await readLinear(e);
 
     const sent = await withDispatch(e, async () => {
-      await call(e, 'POST', trigger('RYV-84'), { stage: 'research' });
-      await call(e, 'POST', trigger('CON-116'), { stage: 'research' });
+      await call(e, 'POST', trigger('RYV-84'), { stage: 'design' });
+      await call(e, 'POST', trigger('CON-116'), { stage: 'design' });
     });
 
     assert.equal(sent.length, 2, 'the runner was not dispatched');
@@ -291,16 +291,34 @@ describe('the agent still addresses its own session id', () => {
     stubLinear([issue({ identifier: 'RYV-84' }),
                 issue({ identifier: 'CON-116', team: 'Conduit App' })]);
     await readLinear(e);
-    await call(e, 'POST', trigger('CON-116'), { stage: 'research' });
+    await call(e, 'POST', trigger('CON-116'), { stage: 'design' });
     await call(e, 'POST',
       '/api/agent/session/' + encodeURIComponent('linear/CON-116') + '/dismiss');
 
     const sent = await withDispatch(e, async () => {
-      await call(e, 'POST', trigger('RYV-84'), { stage: 'research' });
+      await call(e, 'POST', trigger('RYV-84'), { stage: 'design' });
     });
     const queue = await (await call(e, 'GET', '/api/agent/queue')).json();
     assert.equal(sent[0].inputs.max_issues, String(queue.length));
     assert.equal(sent[0].inputs.max_issues, '1');
+  });
+
+  test('a queued research row is not counted, because the cloud runner will not be shown it', async () => {
+    // Research is local-only (it needs Mobbin, which only the Mac has), so
+    // the same WHERE clause leaves it out of the count the dispatch carries.
+    const db = freshDb();
+    const e = env(db, { GITHUB_TOKEN: 'gh' });
+    stubLinear([issue({ identifier: 'RYV-84' }),
+                issue({ identifier: 'CON-116', team: 'Conduit App' })]);
+    await readLinear(e);
+
+    const sent = await withDispatch(e, async () => {
+      await call(e, 'POST', trigger('CON-116'), { stage: 'research' });
+      await call(e, 'POST', trigger('RYV-84'), { stage: 'design' });
+    });
+    assert.equal(sent.length, 1, 'research fired a cloud dispatch');
+    assert.equal(sent[0].inputs.max_issues, '1',
+      'the cloud runner was told to take a research row it will never be shown');
   });
 
   test('the dispatch is capped, so one press cannot become a run of fifty', async () => {
@@ -313,8 +331,8 @@ describe('the agent still addresses its own session id', () => {
     await readLinear(e);
 
     const sent = await withDispatch(e, async () => {
-      await call(e, 'POST', trigger('RYV-84'), { stage: 'research' });
-      await call(e, 'POST', trigger('CON-116'), { stage: 'research' });
+      await call(e, 'POST', trigger('RYV-84'), { stage: 'design' });
+      await call(e, 'POST', trigger('CON-116'), { stage: 'design' });
     });
     assert.equal(sent[1].inputs.max_issues, '1', 'the cap was not applied');
   });
@@ -571,14 +589,14 @@ describe('the agent still addresses its own session id', () => {
     await readLinear(e);
     await call(e, 'POST',
       '/api/agent/session/' + encodeURIComponent('linear/RYV-84') + '/trigger',
-      { stage: 'research' });
+      { stage: 'design' });
 
     const res = await call(e, 'GET', '/api/agent/queue', undefined, { 'X-Agent-Secret': 's' });
     assert.equal(res.status, 200);
     const queue = await res.json();
     assert.equal(queue.length, 1);
     assert.equal(queue[0].linear_id, 'RYV-84');
-    assert.equal(queue[0].requested_stage, 'research');
+    assert.equal(queue[0].requested_stage, 'design');
   });
 
   test('stage-done labels the issue, clears the queue and moves the card', async () => {

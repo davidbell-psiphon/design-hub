@@ -31,7 +31,8 @@ var STAGE_LABELS = {
 // Stages only a machine you sit at, that named the stage in its heartbeat,
 // will be handed — and that are never dispatched to the cloud. Kept in step
 // with LOCAL_ONLY_STAGES in worker/index.js by hand, like STAGE_LABELS.
-var LOCAL_ONLY_STAGES = ['audit'];
+// research since 7 Dec 2026 — it requires Mobbin, which only the Mac has.
+var LOCAL_ONLY_STAGES = ['audit', 'research'];
 
 function isLocalOnly(stage) {
   return LOCAL_ONLY_STAGES.indexOf(stage) !== -1;

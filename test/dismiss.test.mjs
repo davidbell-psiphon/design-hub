@@ -147,7 +147,7 @@ describe('the No design control', () => {
     const { e } = await boardWithOneCard();
     stubLinear([RYV()]);
     await call(e, 'POST', '/api/agent/session/' + encodeURIComponent(CARD) + '/trigger',
-               { stage: 'research' });
+               { stage: 'design' });
 
     const before = await (await call(e, 'GET', '/api/agent/queue')).json();
     assert.ok(before.some(r => r.id === CARD), 'the trigger never reached the queue');

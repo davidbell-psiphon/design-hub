@@ -411,14 +411,26 @@ describe('the stage button', () => {
     const h = await mount({
       responses: { '/trigger': { ok: true, started: false, detail: 'no GITHUB_TOKEN set' } },
     });
-    await h.board.triggerSession('RYV-84', 'research', btn());
+    await h.board.triggerSession('RYV-84', 'design', btn());
     assert.match(h.toasts.join(' '), /did not start/);
     assert.match(h.toasts.join(' '), /no GITHUB_TOKEN set/);
   });
 
+  test('research is never started from here, so it says it is queued for a local runner', async () => {
+    // Research needs Mobbin, which only the Mac has, so the Hub never
+    // dispatches it. "Did not start" would read as a fault.
+    const h = await mount({
+      responses: { '/trigger': { ok: true, started: false, local: true,
+                                 detail: 'nothing was started: research runs only on a local machine that declares it, so it is queued for a local runner.' } },
+    });
+    await h.board.triggerSession('RYV-84', 'research', btn());
+    assert.match(h.toasts.join(' '), /^Research requested — queued for a local runner\./);
+    assert.doesNotMatch(h.toasts.join(' '), /did not start/);
+  });
+
   test('a started run says that instead', async () => {
     const h = await mount({ responses: { '/trigger': { ok: true, started: true } } });
-    await h.board.triggerSession('RYV-84', 'research', btn());
+    await h.board.triggerSession('RYV-84', 'design', btn());
     assert.match(h.toasts.join(' '), /run started/);
   });
 

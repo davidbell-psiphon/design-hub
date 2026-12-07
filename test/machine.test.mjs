@@ -185,10 +185,12 @@ describe('choosing a machine by hand', () => {
 // ──────────────────────────────────────────────────────────────────────
 
 describe('the queue answers the machine that asks', () => {
-  test('asking with no name gets everything, exactly as before', async () => {
+  test('asking with no name gets every stage that is not local-only, exactly as before', async () => {
     // The runner is fed entirely by this route. A runner that has not been
     // updated must keep working, or updating the Hub stops every run.
-    const { e } = await queued();
+    // Design rather than research: research is local-only, and an un-named
+    // caller is never handed a local-only stage.
+    const { e } = await queued('design');
     await beat(e, 'DaveBellJrII', { kind: 'local', claim: true });
 
     const out = await (await queue(e)).json();
@@ -225,11 +227,12 @@ describe('the queue answers the machine that asks', () => {
   });
 
   test('CI is never filtered by the selection', async () => {
-    // Choosing a machine must not starve GitHub Actions of research. This is
-    // the assertion that keeps that true.
-    const { e } = await queued('research');
+    // Choosing a machine must not starve GitHub Actions of the stages it
+    // runs. This is the assertion that keeps that true. (Design here: research
+    // is local-only, so the cloud is never shown it whatever is chosen.)
+    const { e } = await queued('design');
     await beat(e, 'DaveBellJrII', { kind: 'local', claim: true });
-    await beat(e, 'gh-runner-7', { kind: 'ci', capabilities: ['research'] });
+    await beat(e, 'gh-runner-7', { kind: 'ci', capabilities: ['design'] });
 
     const out = await (await queue(e, 'gh-runner-7')).json();
     assert.equal(out.length, 1, 'choosing a machine starved the cloud runner');
@@ -246,9 +249,9 @@ describe('a runner is only offered a stage it said it can run', () => {
       'the cloud runner was handed design work it cannot do and would fail');
   });
 
-  test('and is handed research', async () => {
-    const { e } = await queued('research');
-    await beat(e, 'gh-runner-7', { kind: 'ci', capabilities: ['research'] });
+  test('CI declaring design is handed design', async () => {
+    const { e } = await queued('design');
+    await beat(e, 'gh-runner-7', { kind: 'ci', capabilities: ['design'] });
     assert.equal((await (await queue(e, 'gh-runner-7')).json()).length, 1);
   });
 
@@ -266,6 +269,37 @@ describe('a runner is only offered a stage it said it can run', () => {
     await beat(e, 'DaveBellJrII', { kind: 'local', capabilities: ['research', 'figma'] });
     assert.deepEqual(await (await queue(e, 'DaveBellJrII')).json(), [],
       'design was offered to a runner that never said it could run design');
+  });
+});
+
+describe('research goes only to a local machine that declared it', () => {
+  // Research needs Mobbin, a browser sign-in only the Mac has, so it is
+  // local-only (LOCAL_ONLY_STAGES), like the audit: never CI, and never a
+  // runner that did not name it.
+  test('CI declaring research is not shown the research row', async () => {
+    const { e } = await queued('research');
+    await beat(e, 'gh-runner-7', { kind: 'ci', capabilities: ['research'] });
+    assert.deepEqual(await (await queue(e, 'gh-runner-7')).json(), [],
+      'the cloud runner was handed research it cannot sign in to Mobbin for');
+  });
+
+  test('a local machine that declared research is handed it', async () => {
+    const { e } = await queued('research');
+    await beat(e, 'DaveBellJrII', { kind: 'local', capabilities: ['research', 'design'] });
+    const out = await (await queue(e, 'DaveBellJrII')).json();
+    assert.equal(out.length, 1);
+    assert.equal(out[0].requested_stage, 'research');
+  });
+
+  test('a local machine that declared nothing is not — stricter than other stages', async () => {
+    const { e } = await queued('research');
+    await beat(e, 'old-runner', { kind: 'local', capabilities: [] });
+    assert.deepEqual(await (await queue(e, 'old-runner')).json(), []);
+  });
+
+  test('an un-named caller is not handed it', async () => {
+    const { e } = await queued('research');
+    assert.deepEqual(await (await queue(e)).json(), []);
   });
 });
 
@@ -377,12 +411,13 @@ describe('a check-in never overwrites what is already known about a machine', ()
   });
 
   test('a known CI runner keeps its exemption across a silent check-in', async () => {
-    // The consequence, end to end: this is the assertion that says research
-    // still runs in the cloud while a machine is selected.
-    const { e } = await queued('research');
+    // The consequence, end to end: this is the assertion that says a stage
+    // the cloud runs still runs there while a machine is selected. (Design:
+    // research is local-only and never goes to the cloud at all.)
+    const { e } = await queued('design');
     await beat(e, 'DaveBellJrII', { kind: 'local', claim: true });
-    await beat(e, 'gh-runner-7', { kind: 'ci', capabilities: ['research'] });
-    await beat(e, 'gh-runner-7', { capabilities: ['research'] });   // silent
+    await beat(e, 'gh-runner-7', { kind: 'ci', capabilities: ['design'] });
+    await beat(e, 'gh-runner-7', { capabilities: ['design'] });   // silent
 
     const out = await (await queue(e, 'gh-runner-7')).json();
     assert.equal(out.length, 1, 'the cloud runner was starved after a silent check-in');
@@ -611,9 +646,10 @@ describe('the Worker survives a database without piece12', () => {
     const e = env(db);
     stubLinear([issue({ identifier: 'RYV-84' })]);
     await readLinear(e);
-    await call(e, 'POST', '/api/agent/session/RYV-84/trigger', { stage: 'research' });
+    // Design: research is local-only, so an un-named caller is never handed it.
+    await call(e, 'POST', '/api/agent/session/RYV-84/trigger', { stage: 'design' });
     await call(e, 'POST', '/api/agent/heartbeat',
-      { machine: 'DaveBellJrII', capabilities: ['research'] }, SECRET);
+      { machine: 'DaveBellJrII', capabilities: ['design'] }, SECRET);
 
     assert.equal((await (await call(e, 'GET', '/api/agent/queue?machine=DaveBellJrII',
       undefined, SECRET)).json()).length, 1, 'the runner was starved of its own work');
@@ -700,15 +736,32 @@ describe('a press says whether anything will come for it', () => {
       'the request itself must still be recorded — the press is the record, the start is a convenience');
   });
 
-  test('research on the same board is dispatched, exactly as before', async () => {
+  test('design on the same board, once the cloud runner declares it, is dispatched', async () => {
+    const { db, e, dispatched } = await board();
+    await beat(e, 'github-actions', { kind: 'ci', capabilities: ['design'] });
+    await beat(e, 'DaveBellJrII', { kind: 'local', claim: true });
+    asleep(db, 'DaveBellJrII', 21);
+
+    const res = await press(e, 'design');
+    assert.equal(res.started, true);
+    assert.equal(res.local, false);
+    assert.equal(dispatched.length, 1);
+  });
+
+  test('research on the same board is never dispatched, even to a cloud runner that declares it', async () => {
+    // Research needs Mobbin, a sign-in only the Mac has, so it is local-only.
     const { db, e, dispatched } = await board();
     await beat(e, 'github-actions', { kind: 'ci', capabilities: ['research'] });
     await beat(e, 'DaveBellJrII', { kind: 'local', claim: true });
     asleep(db, 'DaveBellJrII', 21);
 
     const res = await press(e, 'research');
-    assert.equal(res.started, true);
-    assert.equal(dispatched.length, 1);
+    assert.equal(res.started, false);
+    assert.equal(res.local, true);
+    assert.match(res.detail, /queued for a local runner/);
+    assert.match(res.detail, /research is reserved for DaveBellJrII, which last checked in 21h ago/);
+    assert.deepEqual(dispatched, [], 'a cloud run was fired for research');
+    assert.ok(session(db, 'WEB-279', 'research').requested_at, 'the press itself must still be recorded');
   });
 
   test('with no cloud runner ever seen, design is dispatched, as it always was', async () => {
@@ -789,8 +842,15 @@ describe('a stalled card says when nobody was coming', () => {
     assert.match(why, /DaveBellJrII has it reserved and last checked in 21h ago/);
   });
 
-  test('research on the same board is a real stall — the cloud was dispatched', () => {
-    assert.equal(nobodyComing({ ...design, requested_stage: 'research' }, [ci, asleep], NOW), null);
+  test('design, with a cloud runner that declares it, is a real stall — the cloud was dispatched', () => {
+    assert.equal(nobodyComing(design, [{ ...ci, capabilities: ['design'] }, asleep], NOW), null);
+  });
+
+  test('research on the same board is not — it waits on the Mac, never the cloud', () => {
+    // Research is local-only, so the cloud runner declaring it changes nothing.
+    const why = nobodyComing({ ...design, requested_stage: 'research' }, [ci, asleep], NOW);
+    assert.match(why, /nothing that can run research has checked in since/);
+    assert.match(why, /DaveBellJrII has it reserved and last checked in 21h ago/);
   });
 
   test('a chosen machine that is awake makes it a real stall too', () => {

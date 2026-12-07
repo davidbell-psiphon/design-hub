@@ -364,7 +364,9 @@ const stateRows = [
         labels: ['AI-research done'], phase: 'design', updated_at: stamp(200 * MIN),
         requested_at: stamp(200 * MIN),
         prompt: 'The qa stage is not implemented yet' }),
-  row({ linear_id: 'CON-120', requested_stage: 'research', updated_at: stamp(95 * MIN),
+  // Design, not research: research is local-only, and a stalled local-only row
+  // with no heartbeats says who it waits on instead of "never came back".
+  row({ linear_id: 'CON-120', requested_stage: 'design', updated_at: stamp(95 * MIN),
         requested_at: stamp(95 * MIN) }),
   // Queued and not started — nothing in this fixture is running, which is what
   // lets CON-120 above be stalled rather than merely waiting its turn.
